@@ -106,7 +106,8 @@ with mlflow.start_run(run_name="random-forest-churn"):
 
     mlflow.sklearn.log_model(
         sk_model=model,
-        artifact_path="model"
+        name="churn-model",
+        skops_trusted_types=["sklearn.tree._tree.Tree"]
     )
 
     # --------------------------------------------------
