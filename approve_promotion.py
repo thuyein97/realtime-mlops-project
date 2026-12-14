@@ -10,10 +10,9 @@ candidate = client.get_model_version_by_alias(
     "candidate"
 )
 
-# Promote candidate to champion
 client.set_registered_model_alias(
     name=MODEL_NAME,
-    alias="champion",
+    alias="approved",
     version=candidate.version
 )
 
@@ -22,7 +21,7 @@ client.set_model_version_tag(
     MODEL_NAME,
     candidate.version,
     "promotion_status",
-    "promoted"
+    "approved"
 )
 
-print(f"Successfully promoted version {candidate.version} to champion!")
+print(f"Successfully approved version {candidate.version} to champion!")
