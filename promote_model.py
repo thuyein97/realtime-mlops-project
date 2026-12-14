@@ -2,6 +2,7 @@ import yaml
 import mlflow
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
+from mlflow.exceptions import RestException
 
 # Load configuration
 with open("config/model_config.yaml", "r") as f:
@@ -55,11 +56,9 @@ try:
                 "Candidate did not outperform the current champion"
             )
 
-except MlflowException as e:
-    if e.error_code != "RESOURCE_DOES_NOT_EXIST":
+except RestException as e:
+    if "alias champion not found" not in str(e).lower():
         raise
 
-    print("No existing champion. Initial promotion.")
-
-print("Candidate passed promotion checks.")
-print("Waiting for production approval.")
+    print("No existing champion. This is the initial promotion.")
+    print("Candidate is eligible for production approval.")
