@@ -1,0 +1,8 @@
+model:
+  n_estimators: 100
+  random_state: 42
+  test_size: 0.2
+
+validation:
+  min_accuracy: 0.60
+  min_auc_roc: 0.65

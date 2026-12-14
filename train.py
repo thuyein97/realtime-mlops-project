@@ -5,11 +5,18 @@ import pickle
 import pandas as pd
 import mlflow
 import mlflow.sklearn
+import yaml
 
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, roc_auc_score
 
+
+with open("config/model_config.yaml", "r") as f:
+    config = yaml.safe_load(f)
+
+model_config = config["model"]
+validation_config = config["validation"]
 # --------------------------------------------------
 # 1. Configure MLflow
 # --------------------------------------------------
@@ -45,8 +52,8 @@ y = df["churn"]
 X_train, X_test, y_train, y_test = train_test_split(
     X,
     y,
-    test_size=0.2,
-    random_state=42
+    test_size=model_config["test_size"],
+    random_state=model_config["random_state"]
 )
 
 # --------------------------------------------------
@@ -57,9 +64,9 @@ with mlflow.start_run(run_name="random-forest-churn"):
 
     # Model parameters
     params = {
-        "n_estimators": 100,
-        "random_state": 42,
-        "test_size": 0.2,
+        "n_estimators": model_config["n_estimators"],
+        "random_state": model_config["random_state"],
+        "test_size": model_config["test_size"],
         "model_type": "RandomForestClassifier"
     }
 
@@ -75,8 +82,8 @@ with mlflow.start_run(run_name="random-forest-churn"):
     # --------------------------------------------------
 
     model = RandomForestClassifier(
-        n_estimators=100,
-        random_state=42
+        n_estimators=model_config["n_estimators"],
+        random_state=model_config["random_state"]
     )
 
     model.fit(X_train, y_train)
@@ -99,9 +106,31 @@ with mlflow.start_run(run_name="random-forest-churn"):
         "accuracy": accuracy,
         "auc_roc": auc
     })
-
     # --------------------------------------------------
-    # 7. Log model to MLflow
+    # 7. Model validation gate
+    # --------------------------------------------------
+    min_accuracy = validation_config["min_accuracy"]
+    min_auc = validation_config["min_auc_roc"]
+
+    print("\nModel Validation")
+    print(f"Accuracy: {accuracy:.4f} (minimum: {min_accuracy})")
+    print(f"AUC-ROC: {auc:.4f} (minimum: {min_auc})")
+
+    if accuracy < min_accuracy or auc < min_auc:
+
+        mlflow.set_tag("validation_status", "FAILED")
+
+        raise ValueError(
+            "Model validation failed! "
+            f"Accuracy={accuracy:.4f}, "
+            f"AUC-ROC={auc:.4f}"
+        )
+
+    mlflow.set_tag("validation_status", "PASSED")
+
+    print("Model validation passed!")
+    # --------------------------------------------------
+    # 8. Log model to MLflow
     # --------------------------------------------------
 
     mlflow.sklearn.log_model(
@@ -111,7 +140,7 @@ with mlflow.start_run(run_name="random-forest-churn"):
     )
 
     # --------------------------------------------------
-    # 8. Save deployment model
+    # 9. Save deployment model
     # --------------------------------------------------
 
     os.makedirs("models", exist_ok=True)
@@ -126,7 +155,7 @@ with mlflow.start_run(run_name="random-forest-churn"):
     )
 
     # --------------------------------------------------
-    # 9. Add experiment metadata
+    # 10. Add experiment metadata
     # --------------------------------------------------
 
     mlflow.set_tags({
