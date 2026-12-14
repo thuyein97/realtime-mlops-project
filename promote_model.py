@@ -1,0 +1,65 @@
+import yaml
+import mlflow
+from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
+
+# Load configuration
+with open("config/model_config.yaml", "r") as f:
+    config = yaml.safe_load(f)
+
+promotion_config = config["promotion"]
+
+MODEL_NAME = "churn-classifier"
+
+client = MlflowClient()
+
+# Get candidate model
+candidate = client.get_model_version_by_alias(
+    MODEL_NAME,
+    "candidate"
+)
+
+candidate_run = client.get_run(candidate.run_id)
+candidate_metrics = candidate_run.data.metrics
+
+candidate_accuracy = candidate_metrics["accuracy"]
+candidate_auc = candidate_metrics["auc_roc"]
+
+print(f"Candidate version: {candidate.version}")
+print(f"Candidate accuracy: {candidate_accuracy:.4f}")
+print(f"Candidate AUC-ROC: {candidate_auc:.4f}")
+
+# Check promotion thresholds
+if candidate_accuracy < promotion_config["min_accuracy"]:
+    raise ValueError("Candidate failed promotion: accuracy too low")
+
+if candidate_auc < promotion_config["min_auc_roc"]:
+    raise ValueError("Candidate failed promotion: AUC-ROC too low")
+
+# Check whether a champion already exists
+try:
+    champion = client.get_model_version_by_alias(
+        MODEL_NAME,
+        "champion"
+    )
+
+    champion_run = client.get_run(champion.run_id)
+    champion_auc = champion_run.data.metrics["auc_roc"]
+
+    print(f"Current champion version: {champion.version}")
+    print(f"Current champion AUC-ROC: {champion_auc:.4f}")
+
+    if promotion_config["require_improvement"]:
+        if candidate_auc <= champion_auc:
+            raise ValueError(
+                "Candidate did not outperform the current champion"
+            )
+
+except MlflowException as e:
+    if e.error_code != "RESOURCE_DOES_NOT_EXIST":
+        raise
+
+    print("No existing champion. Initial promotion.")
+
+print("Candidate passed promotion checks.")
+print("Waiting for production approval.")

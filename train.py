@@ -7,6 +7,7 @@ import mlflow
 import mlflow.sklearn
 import yaml
 
+from mlflow import MlflowClient
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import accuracy_score, roc_auc_score
@@ -142,6 +143,13 @@ with mlflow.start_run(run_name="random-forest-churn"):
     registered_model = mlflow.register_model(
         model_uri=model_info.model_uri,
         name="churn-classifier"
+    )
+    client = MlflowClient()
+
+    client.set_registered_model_alias(
+        name="churn-classifier",
+        alias="candidate",
+        version=registered_model.version
     )
 
     print(f"Registered model version: {registered_model.version}")
