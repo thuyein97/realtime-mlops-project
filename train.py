@@ -37,6 +37,9 @@ config["validation"]["min_accuracy"] = float(
 config["validation"]["min_auc_roc"] = float(
     os.getenv("VALIDATION_MIN_AUC_ROC", config["validation"]["min_auc_roc"])
 )
+model_config = config["model"]
+validation_config = config["validation"]
+
 # --------------------------------------------------
 # 1. Configure MLflow
 # --------------------------------------------------
@@ -87,6 +90,8 @@ with mlflow.start_run(run_name="random-forest-churn"):
         "n_estimators": model_config["n_estimators"],
         "random_state": model_config["random_state"],
         "test_size": model_config["test_size"],
+        "min_accuracy": validation_config["min_accuracy"],
+        "min_auc_roc": validation_config["min_auc_roc"],
         "model_type": "RandomForestClassifier"
     }
 
