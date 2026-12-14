@@ -133,11 +133,18 @@ with mlflow.start_run(run_name="random-forest-churn"):
     # 8. Log model to MLflow
     # --------------------------------------------------
 
-    mlflow.sklearn.log_model(
+    model_info = mlflow.sklearn.log_model(
         sk_model=model,
         name="churn-model",
-        skops_trusted_types=["sklearn.tree._tree.Tree"]
+        skops_trusted_types=["sklearn.tree._tree.Tree"],
     )
+
+    registered_model = mlflow.register_model(
+        model_uri=model_info.model_uri,
+        name="churn-classifier"
+    )
+
+    print(f"Registered model version: {registered_model.version}")
 
     # --------------------------------------------------
     # 9. Save deployment model
