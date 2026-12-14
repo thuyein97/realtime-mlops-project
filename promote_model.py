@@ -1,4 +1,5 @@
 import yaml
+import os
 import mlflow
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
@@ -8,7 +9,28 @@ from mlflow.exceptions import RestException
 with open("config/model_config.yaml", "r") as f:
     config = yaml.safe_load(f)
 
-promotion_config = config["promotion"]
+# Override promotion configuration
+config["promotion"]["min_accuracy"] = float(
+    os.getenv(
+        "PROMOTION_MIN_ACCURACY",
+        config["promotion"]["min_accuracy"]
+    )
+)
+
+config["promotion"]["min_auc_roc"] = float(
+    os.getenv(
+        "PROMOTION_MIN_AUC_ROC",
+        config["promotion"]["min_auc_roc"]
+    )
+)
+
+config["promotion"]["require_improvement"] = (
+    os.getenv(
+        "PROMOTION_REQUIRE_IMPROVEMENT",
+        str(config["promotion"]["require_improvement"])
+    ).lower() == "true"
+)
+
 
 MODEL_NAME = "churn-classifier"
 

@@ -16,8 +16,27 @@ from sklearn.metrics import accuracy_score, roc_auc_score
 with open("config/model_config.yaml", "r") as f:
     config = yaml.safe_load(f)
 
-model_config = config["model"]
-validation_config = config["validation"]
+# Override model configuration
+config["model"]["n_estimators"] = int(
+    os.getenv("MODEL_N_ESTIMATORS", config["model"]["n_estimators"])
+)
+
+config["model"]["random_state"] = int(
+    os.getenv("MODEL_RANDOM_STATE", config["model"]["random_state"])
+)
+
+config["model"]["test_size"] = float(
+    os.getenv("MODEL_TEST_SIZE", config["model"]["test_size"])
+)
+
+# Override validation configuration
+config["validation"]["min_accuracy"] = float(
+    os.getenv("VALIDATION_MIN_ACCURACY", config["validation"]["min_accuracy"])
+)
+
+config["validation"]["min_auc_roc"] = float(
+    os.getenv("VALIDATION_MIN_AUC_ROC", config["validation"]["min_auc_roc"])
+)
 # --------------------------------------------------
 # 1. Configure MLflow
 # --------------------------------------------------
