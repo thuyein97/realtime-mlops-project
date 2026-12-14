@@ -31,6 +31,7 @@ config["promotion"]["require_improvement"] = (
     ).lower() == "true"
 )
 
+promotion_config = config["promotion"]
 
 MODEL_NAME = "churn-classifier"
 
