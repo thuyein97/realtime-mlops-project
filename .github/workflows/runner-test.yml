@@ -1,0 +1,27 @@
+name: Self Hosted Runner Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check runner
+        run: |
+          echo "Running on self-hosted runner"
+          hostname
+          whoami
+
+      - name: Check Kubernetes
+        run: |
+          kubectl get nodes
+          kubectl get pods -n churn-model
+
+      - name: Check KServe
+        run: |
+          kubectl get inferenceservices -n churn-model
