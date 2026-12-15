@@ -9,5 +9,5 @@ spec:
     model:
       modelFormat:
         name: sklearn
-        version: "1"
-      storageUri: s3://testhgpit/models/churn-model/v10/churn_model.pkl
+        version: '1'
+      storageUri: s3://testhgpit/models/churn-model/v11/churn_model.pkl
