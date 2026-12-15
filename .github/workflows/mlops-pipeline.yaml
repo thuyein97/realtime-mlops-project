@@ -1,15 +1,13 @@
 name: MLOps Pipeline
 
 on:
-  # push:
-  #   branches: [main]
   workflow_dispatch:
 
 env:
   AWS_REGION: us-east-1
   S3_BUCKET: testhgpit
   MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
-    
+
   MODEL_N_ESTIMATORS: ${{ vars.MODEL_N_ESTIMATORS }}
   MODEL_RANDOM_STATE: ${{ vars.MODEL_RANDOM_STATE }}
   MODEL_TEST_SIZE: ${{ vars.MODEL_TEST_SIZE }}
@@ -26,34 +24,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+
+  # ==========================================
+  # 1. TRAIN AND EVALUATE
+  # ==========================================
   train-and-evaluate:
     runs-on: ubuntu-latest
+
     permissions:
       contents: read
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: '3.11'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-    - name: Install dependencies
-      run: pip install -r requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
 
-    - name: Generate dataset
-      run: python generate_data.py
+      - name: Generate dataset
+        run: python generate_data.py
 
-    - name: Train and validate model
-      run: python train.py
+      - name: Train and validate model
+        run: python train.py
 
-    - name: Evaluate candidate
-      run: python promote_model.py
+      - name: Evaluate candidate
+        run: python promote_model.py
 
+
+  # ==========================================
+  # 2. APPROVE AND DEPLOY
+  # ==========================================
   deploy-champion:
     needs: train-and-evaluate
+
     runs-on: ubuntu-latest
 
     environment:
@@ -62,6 +70,12 @@ jobs:
     permissions:
       contents: write
       id-token: write
+
+    outputs:
+      model_uri: ${{ steps.commit.outputs.model_uri }}
+      model_version: ${{ steps.commit.outputs.model_version }}
+      deployment_commit: ${{ steps.commit.outputs.deployment_commit }}
+      changed: ${{ steps.commit.outputs.changed }}
 
     env:
       MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
@@ -80,8 +94,6 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # This job pauses for production approval before executing steps.
-
       - name: Promote approved model
         run: python approve_promotion.py
 
@@ -91,9 +103,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Download and upload approved champion
+      - name: Download and upload approved model
         run: python deploy_champion.py
+
       - name: Commit and push KServe manifest
+        id: commit
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -102,7 +116,79 @@ jobs:
 
           if ! git diff --cached --quiet; then
             git commit -m "Deploy churn model v${MODEL_VERSION}"
-            git push
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "No manifest changes."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+          echo "model_uri=$MODEL_URI" >> "$GITHUB_OUTPUT"
+          echo "model_version=$MODEL_VERSION" >> "$GITHUB_OUTPUT"
+          echo "deployment_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+
+  # ==========================================
+  # 3. VERIFY DEPLOYMENT
+  # ==========================================
+  verify-deployment:
+    needs: deploy-champion
+
+    if: needs.deploy-champion.outputs.changed == 'true'
+
+    runs-on: [self-hosted, Linux, X64]
+
+    timeout-minutes: 10
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Verify KServe deployment
+        run: |
+          bash scripts/verify_deployment.sh \
+            "${{ needs.deploy-champion.outputs.model_uri }}"
+
+
+  # ==========================================
+  # 4. AUTOMATIC ROLLBACK
+  # ==========================================
+  rollback:
+    needs:
+      - deploy-champion
+      - verify-deployment
+
+    if: |
+      always() &&
+      needs.deploy-champion.outputs.changed == 'true' &&
+      needs.verify-deployment.result == 'failure'
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rollback failed deployment
+        env:
+          DEPLOYMENT_COMMIT: ${{ needs.deploy-champion.outputs.deployment_commit }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          echo "Rolling back deployment commit: $DEPLOYMENT_COMMIT"
+
+          git revert --no-edit "$DEPLOYMENT_COMMIT"
+
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+          echo "Rollback commit pushed successfully."
