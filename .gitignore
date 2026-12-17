@@ -4,3 +4,5 @@ __pycache__/
 .dvc/cache
 .dvc/tmp
 .venv
+.env
+monitoring/reports/

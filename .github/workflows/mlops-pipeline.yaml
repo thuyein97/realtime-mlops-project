@@ -192,3 +192,37 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
           echo "Rollback commit pushed successfully."
+  # ==========================================
+  # 5. FINALIZE MLflow CHAMPION
+  # ==========================================
+  finalize-champion:
+    needs:
+      - deploy-champion
+      - verify-deployment
+
+    if: needs.verify-deployment.result == 'success'
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    env:
+      MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+      MODEL_NAME: ${{ vars.MODEL_NAME }}
+      MODEL_VERSION: ${{ needs.deploy-champion.outputs.model_version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Update MLflow champion alias
+        run: python finalize_promotion.py
